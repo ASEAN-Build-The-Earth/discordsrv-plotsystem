@@ -252,6 +252,7 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
      */
     protected void registerNewPlot(@NotNull PlotData plotData, int plotID, long threadIDLong) {
         String threadID = Long.toUnsignedString(threadIDLong);
+        boolean sendStatusEmbed = this.plugin.getConfig().getBoolean(PLOT_KEEP_STATUS_EMBED, false);
 
         StatusEmbed statusEmbed = new StatusEmbed(
             plotData, plotData.getPrimaryStatus(),
@@ -262,20 +263,31 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
                 .setEmbeds(Collections.singletonList(statusEmbed.build()))
                 .build();
 
-        // When status message is sent: this is the actual message we use to track per ID,
-        // this is truly unique which is put as primary key in database.
-        // Therefore: we attach interactions component using its message ID as the component ID.
-        Consumer<MessageReference> onMessageEntrySent = message -> {
+        Consumer<Long> onMessageEntrySent = messageID -> {
+            if(messageID == threadIDLong) {
+                try {
+                    WebhookEntry.deleteEntriesByThreadID(threadIDLong);
+                }
+                catch (SQLException ex) {
+                    Notification.sendErrorEmbed(
+                        ErrorMessage.PLOT_REGISTER_ENTRY_EXCEPTION,
+                        ex.toString(),
+                        String.valueOf(plotID)
+                    );
+                    return;
+                }
+            }
+
             // Save message data as new webhook entry
             plotData.getOwnerDiscord().ifPresentOrElse(
-                (member) -> WebhookEntry.insertNewEntry(message.getMessageIdLong(),
+                (member) -> WebhookEntry.insertNewEntry(messageID,
                     threadIDLong,
                     plotID,
                     plotData.getPrimaryStatus(),
                     plotData.getOwner().getUniqueId().toString(),
                     member.getId()
                 ),
-                () -> WebhookEntry.insertNewEntry(message.getMessageIdLong(),
+                () -> WebhookEntry.insertNewEntry(messageID,
                     threadIDLong,
                     plotID,
                     plotData.getPrimaryStatus(),
@@ -283,19 +295,24 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
                 )
             );
 
-            // Attach interaction row to message
-            List<ActionRow> interactions = this.createInitialInteraction(plotID, message.getMessageIdLong(), plotData.getPrimaryStatus(), plotData);
+            // Attach interaction row to the starter post, using the tracked ID in button IDs.
+            List<ActionRow> interactions = this.createInitialInteraction(
+                plotID,
+                messageID,
+                plotData.getPrimaryStatus(),
+                plotData.getOwnerDiscord().map(ISnowflake::getIdLong).orElse(null)
+            );
             WebhookData interactionData = new WebhookDataBuilder().setComponents(interactions).build();
 
-            // Add owner to the thread if not already added by mentions
-            CompletableFuture<Void> addMemberAction = plotData.getOwnerDiscord().map(ISnowflake::getId)
-                    .map(newOwner -> this.webhook.addThreadMember(threadID, newOwner).submit())
-                    .orElseGet(() -> CompletableFuture.completedFuture(null));
-
-            // Add interaction data to the status message after it is sent
+            // Add interactions before adding the plot owner to the thread.
             DelayedCompletableFuture<Optional<MessageReference>> addInteractionAction = this.webhook
-                    .editThreadMessage(threadID, message.getMessageId(), interactionData, true)
+                    .editThreadMessage(threadID, threadID, interactionData, true)
                     .submitAfter(100, TimeUnit.MILLISECONDS);
+            CompletableFuture<Void> addMemberAction = addInteractionAction
+                .handle((message, error) -> (Void) null)
+                .thenCompose(ignored -> plotData.getOwnerDiscord().map(ISnowflake::getId)
+                    .map(newOwner -> this.webhook.addThreadMember(threadID, newOwner).submit())
+                    .orElseGet(() -> CompletableFuture.completedFuture(null)));
 
             CompletableFuture.allOf(
                 addInteractionAction.whenComplete(HANDLE_BUTTON_ATTACH_ERROR),
@@ -321,12 +338,16 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
             });
         };
 
-        // Send status interaction embed
-        // This is where the user can interact with etc. "Help" button
-        webhook.sendMessageInThread(threadID, statusData, false, true).queue(optMsg ->
-            optMsg.ifPresentOrElse(onMessageEntrySent, () -> Notification.notify(ErrorMessage.PLOT_REGISTER_UNKNOWN_EXCEPTION)),
-            error -> ON_PLOT_REGISTER_EXCEPTION.accept(plotID, error)
-        );
+        if(sendStatusEmbed) {
+            webhook.sendMessageInThread(threadID, statusData, false, true).queue(optMsg ->
+                optMsg.ifPresentOrElse(
+                    message -> onMessageEntrySent.accept(message.getMessageIdLong()),
+                    () -> Notification.notify(ErrorMessage.PLOT_REGISTER_UNKNOWN_EXCEPTION)
+                ),
+                error -> ON_PLOT_REGISTER_EXCEPTION.accept(plotID, error)
+            );
+        }
+        else onMessageEntrySent.accept(threadIDLong);
     }
 
     /**
@@ -343,7 +364,13 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
         MemberOwnable owner = new MemberOwnable(action.entry().ownerUUID());
 
         LayoutUpdater layoutUpdater = component -> fetchLayoutData(action.plotID(), event, component, owner, tag);
-        MessageUpdater messageUpdater = message -> fetchStatusMessage(event, message, action.entry(), owner, status);
+        boolean starterPostEntry = action.entry().messageID() == action.entry().threadID();
+        MessageUpdater messageUpdater = message -> fetchStatusMessage(
+            event, message, action.entry(), owner, status, !starterPostEntry
+        );
+        MessageUpdater starterPostUpdater = message -> fetchStatusMessage(
+            event, message, action.entry(), owner, status, false
+        );
 
         // 1st update the thread layout components (the one that display main plot information)
         final CompletableFuture<Optional<MessageReference>> updateLayoutAction = this.webhook.queueNewUpdateAction(
@@ -362,12 +389,21 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
             "ForumWebhook#getWebhookMessage returns empty during #updatePlot.updateMessageAction"
         );
 
+        final CompletableFuture<Optional<MessageReference>> updateStarterPostButtonsAction = starterPostEntry
+            ? CompletableFuture.completedFuture(Optional.empty())
+            : this.webhook.queueNewUpdateAction(
+                this.webhook.getWebhookMessage(threadID, threadID, true)
+                    .map(optMessage -> optMessage.flatMap(starterPostUpdater)),
+                data -> this.webhook.editThreadMessage(threadID, threadID, data, true)
+            );
+
         // Wait for all action to complete and return it whether error or not
         // Error action will be handled as notification log
         final CompletableFuture<Void> allAction = CompletableFuture.allOf(
             updateLayoutAction.whenComplete(HANDLE_LAYOUT_EDIT_ERROR),
             updateThreadAction.whenComplete(HANDLE_THREAD_EDIT_ERROR),
-            updateMessageAction.whenComplete(HANDLE_MESSAGE_EDIT_ERROR)
+            updateMessageAction.whenComplete(HANDLE_MESSAGE_EDIT_ERROR),
+            updateStarterPostButtonsAction.whenComplete(HANDLE_MESSAGE_EDIT_ERROR)
         );
 
         return allAction.handle((success, error) -> {
@@ -445,11 +481,13 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
                         ownerMention
                     );
 
-                    Notification.notify(
+                    Notification.notifyWithContent(
                         message,
+                        plot.entry().ownerID() == null ? null : ownerMention,
                         plot.threadID(),
                         String.valueOf(event.getPlotID()),
-                        String.valueOf(Instant.now().getEpochSecond())
+                        String.valueOf(Instant.now().getEpochSecond()),
+                        ownerMention
                     );
                 }
             )
@@ -634,33 +672,40 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
         // Send notification to owner when feedback button is set
         long feedbackUserID = resolveFeedbackUserID(action.entry());
         long feedbackMessageID = action.entry().messageID();
-        MessageUpdater messageUpdater = message -> {
-            if(message.getActionRows().isEmpty()) {
-                Button button = style.apply(
-                    AvailableButton.FEEDBACK_BUTTON.resolve(feedbackMessageID, feedbackUserID, action.plotID()),
-                    label
-                );
-                return Optional.of(new WebhookDataBuilder()
-                    .setComponents(Collections.singletonList(ActionRow.of(button)))
-                    .build());
-            }
+        MessageUpdater messageUpdater = message -> updateFeedbackButton(
+            message,
+            action.plotID(),
+            feedbackMessageID,
+            feedbackUserID,
+            label,
+            style,
+            action.entry().messageID() == action.entry().threadID()
+        );
 
-            ActionRow componentRow = message.getActionRows().getFirst();
-
-            return this.fetchReviewButton(
-                    componentRow, action.plotID(), feedbackMessageID, feedbackUserID, label, style, Function.identity())
-                    .map(new WebhookDataBuilder()::setComponents)
-                    .map(WebhookDataBuilder::build);
-        };
-
-        // Queue the action
+        // Keep legacy status-message buttons working and update starter-post buttons when present.
         CompletableFuture<Optional<MessageReference>> setFeedbackAction = this.webhook.queueNewUpdateAction(
             this.webhook.getWebhookMessage(action.threadID(), action.messageID(), true).map(opt -> opt.flatMap(messageUpdater)),
             data -> this.webhook.editThreadMessage(action.threadID(), action.messageID(), data, true),
             "ForumWebhook#getWebhookMessage returns empty during #setFeedback.setFeedbackAction"
         );
+        CompletableFuture<Optional<MessageReference>> setStarterPostAction = action.entry().messageID() == action.entry().threadID()
+            ? CompletableFuture.completedFuture(Optional.empty())
+            : this.webhook.queueNewUpdateAction(
+                this.webhook.getWebhookMessage(action.threadID(), action.threadID(), true).map(opt -> opt.flatMap(message ->
+                    updateFeedbackButton(
+                        message,
+                        action.plotID(),
+                        feedbackMessageID,
+                        feedbackUserID,
+                        label,
+                        style,
+                        false
+                    )
+                )),
+                data -> this.webhook.editThreadMessage(action.threadID(), action.threadID(), data, true)
+            );
 
-        setFeedbackAction.whenComplete((success, failed) -> {
+        CompletableFuture.allOf(setFeedbackAction, setStarterPostAction).whenComplete((success, failed) -> {
             if(failed != null) ON_PLOT_FEEDBACK_EXCEPTION.accept(failed);
 
             try { // Update feedback data entry
@@ -680,6 +725,32 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
                 );
             }
         });
+    }
+
+    private Optional<WebhookData> updateFeedbackButton(@NotNull Message message,
+                                                        int plotID,
+                                                        long feedbackMessageID,
+                                                        long feedbackUserID,
+                                                        @NotNull String label,
+                                                        @NotNull BiFunction<String, String, Button> style,
+                                                        boolean addWhenMissing) {
+        if(message.getActionRows().isEmpty()) {
+            if(!addWhenMissing) return Optional.empty();
+
+            Button button = style.apply(
+                AvailableButton.FEEDBACK_BUTTON.resolve(feedbackMessageID, feedbackUserID, plotID),
+                label
+            );
+            return Optional.of(new WebhookDataBuilder()
+                .setComponents(Collections.singletonList(ActionRow.of(button)))
+                .build());
+        }
+
+        ActionRow componentRow = message.getActionRows().getFirst();
+        return this.fetchReviewButton(
+                componentRow, plotID, feedbackMessageID, feedbackUserID, label, style, Function.identity())
+            .map(new WebhookDataBuilder()::setComponents)
+            .map(WebhookDataBuilder::build);
     }
 
     /**
@@ -939,17 +1010,17 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
     }
 
     /**
-     * Fetch a new status message by constructing a new {@link StatusEmbed} and build it as a webhook data.
+     * Fetch status embed and/or status interactions as webhook data.
      *
      * <p>This also fetch if (any) new button interactions is needed
      * from looking at the {@linkplain PlotEvent event} instance.</p>
      *
      * @param event The event that triggers this update action, can be null.
-     * @param message The current message containing the status embed to be updated.
+     * @param message The current message containing the status embed or interactions to be updated.
      * @param entry The entry data of this plot.
      * @param owner The owner of this plot data.
      * @param status The status of this plot.
-     * @return New {@link StatusComponent} built as webhook data ready to be used in API call.
+     * @return Updated webhook data, or empty when no status embed or interaction needs changes.
      * @param <T> The event representing this current status message.
      */
     @NotNull
@@ -958,14 +1029,19 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
                                              @NotNull Message message,
                                              @NotNull WebhookEntry entry,
                                              @NotNull MemberOwnable owner,
-                                             @NotNull ThreadStatus status) {
+                                             @NotNull ThreadStatus status,
+                                             boolean includeStatusEmbed) {
 
-        String threadID = Long.toUnsignedString(entry.threadID());
-        StatusEmbed statusEmbed = new StatusEmbed(owner, status, this.getMessageReferenceURL(threadID, threadID));
-        WebhookDataBuilder data = new WebhookDataBuilder().setEmbeds(Collections.singletonList(statusEmbed.build()));
+        WebhookDataBuilder data = new WebhookDataBuilder();
+        if(includeStatusEmbed) {
+            String threadID = Long.toUnsignedString(entry.threadID());
+            StatusEmbed statusEmbed = new StatusEmbed(owner, status, this.getMessageReferenceURL(threadID, threadID));
+            data.setEmbeds(Collections.singletonList(statusEmbed.build()));
+        }
 
         // Check interaction to update
-        if(message.getActionRows().isEmpty()) return Optional.of(data.build());
+        if(message.getActionRows().isEmpty())
+            return includeStatusEmbed ? Optional.of(data.build()) : Optional.empty();
 
         ActionRow componentRow = message.getActionRows().getFirst();
 
@@ -977,7 +1053,9 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
         // Set new component if it is modified
         interactions.ifPresent(data::setComponents);
 
-        return Optional.of(data.build());
+        return includeStatusEmbed || interactions.isPresent()
+            ? Optional.of(data.build())
+            : Optional.empty();
     }
 
     /**

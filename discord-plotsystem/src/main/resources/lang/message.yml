@@ -62,7 +62,7 @@ plot:
   # ----------------------------------------------------
   google-map: "Google Map"
   documentation:
-    label: "Documentation"
+    label: "Info"
     url: "https://asean.buildtheearth.asia/intro/getting-started/building-first-build/plot-system"
   help:
     label: "Help" # The button label
@@ -165,7 +165,7 @@ plot-notification:
     ## :house: Plot claimed by {owner}
     You may use this thread to ask questions about your plot.
   on-plot-submitted: |
-    ### :file_folder: Plot Submitted! {owner}
+    ## :file_folder: Plot Submitted! {owner}
     If you wish to make some final touch,
     you may type the command `/plot undoSubmit {label}` in the server
     -# Staff will review this plot as soon as possible.
@@ -179,16 +179,16 @@ plot-notification:
     ## :broken_heart: Your plot has been *rejected*
     {owner}, we will notify the rejected reason by the button above, you can re-submit your plot again to get an approval.
   on-undo-review: |
-    ### :recycle: Review has been revoked
+    ## :recycle: Review has been revoked
     -# The review has been undone — it may be under reconsideration. Please wait for updates.
   on-undo-submit: |
-    ### :recycle: Submission withdrawn
+    ## :recycle: Submission withdrawn
     -# The builder chose to keep working on the plot for now.
   on-plot-showcased: |
     ## :loudspeaker: Your plot has been showcased!
     {owner}, your build is now featured publicly. Check it out in <#{label}>!
   on-plot-abandoned: |
-    ### :broken_heart: *Plot Abandoned*
+    ## :broken_heart: *Plot Abandoned*
     -# Plot has been marked as abandoned due to inactivity or manual action.
     -# {owner}, if this was a mistake, please contact a staff member or reclaim it if allowed.
   on-plot-inactivity: |

@@ -50,7 +50,7 @@ system-notification:
       - "By {owner} (Plot ID: {plotID})"
     plot-submitted:
       - ":bell: Plot #{plotID} Has just submitted <t:{timestamp}:R>"
-      - "Tracker: <#{threadID}>"
+      - "{owner} · Tracker: <#{threadID}>"
     plot-approved:
       - ":sparkles: Plot #{plotID} has been approved!"
       - "Tracker: <#{threadID}>"
