@@ -343,6 +343,24 @@ public record WebhookEntry(
     }
 
     /**
+     * Delete all tracked status messages in a thread before registering a reclaimed starter post.
+     *
+     * @param threadID The forum thread ID whose previous plot entries should be removed.
+     * @throws SQLException If the SQL delete query fails.
+     */
+    public static void deleteEntriesByThreadID(long threadID) throws SQLException {
+        String query = "DELETE FROM " + DatabaseConnection.getWebhookTableName() + " WHERE thread_id = ?";
+
+        try(DatabaseConnection.StatementBuilder statement = DatabaseConnection.createStatement(query)) {
+            statement.setValue(threadID).executeUpdate();
+        }
+        catch (SQLException ex) {
+            DiscordPS.error("Failed to delete webhook entries by threadID");
+            throw ex;
+        }
+    }
+
+    /**
      * Query all entries in the webhook table
      *
      * @return All possible webhook entries

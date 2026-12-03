@@ -26,6 +26,7 @@ plot-forum-settings:
   starter-post:
     keep-abandoned-user: false
     keep-plot-histories: true
+    status-embed: false
 system-notification:
   # Notification channel snowflake must be the same as MockSnowflake enum
   # see asia.buildtheearth.asean.discord.plotsystem.test.mock.MockSnowflake
