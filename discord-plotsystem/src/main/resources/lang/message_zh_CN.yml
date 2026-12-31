@@ -1,0 +1,193 @@
+# 简体中文消息
+# 每条消息只支持英文原文中使用的占位符。请保留 Discord 标记及帮助文本中的分隔符。
+
+plot:
+  plot-info-title: "# :house: 地块 #{plotID}（{country}，{city}）"
+  plot-showcase-title: |
+    # :earth_asia: {country}，{city}
+    > ## :house: 建造者：{owner}
+    > -# 地块编号为 #{plotID}，详情见 <#{threadID}>
+
+  # 讨论串名称使用纯文本，不支持 Markdown。
+  thread-name: "地块 #{plotID} {owner}"
+  plot-histories: "## 地块历史"
+  histories-prefix: ":small_blue_diamond:"
+
+  google-map: "Google 地图"
+  documentation:
+    label: "使用指南"
+    url: "https://asean.buildtheearth.asia/intro/getting-started/building-first-build/plot-system"
+  help:
+    label: "帮助"
+    title: |
+      # 你的地块
+      -# :speech_balloon: 对地块有疑问？欢迎在本讨论串里提问！
+    content: |
+      ## :house: 建造指南
+      ___
+      地面上的轮廓线根据 Google 地图的卫星影像绘制，大致标出了建筑的位置和形状。
+      请**沿着轮廓线原地建造**，尽量还原建筑的实际位置。
+      ___
+      :pushpin: 本讨论串的**第一条消息**中有直达该地块的 Google 地图链接。
+      ___
+      如需详细说明，请查看上方的使用指南。
+      ===
+      ## :stopwatch: 建造小贴士
+      ___
+      - 请参考 Google 地图，尽可能**还原真实建筑**。
+      - **1 个方块 = 1 米**
+      - 一般建筑的层高为**每层 3 个方块**。
+      ___
+      祝你建造愉快！:tada:
+  feedback-label:
+    feedback: "反馈"
+    rejected-feedback: "查看原因"
+    approved-feedback: "查看反馈"
+    rejected-no-feedback: "暂无原因"
+    approved-no-feedback: "暂无反馈"
+    feedback-notification: "## {owner}，你的地块收到了新反馈！"
+
+# 当建造团队未提供本地化名称时，使用以下名称。
+build-team:
+  country:
+    ID:
+      name: '印度尼西亚'
+    KH:
+      name: '柬埔寨'
+    MY:
+      name: '马来西亚'
+    PH:
+      name: '菲律宾'
+    SG:
+      name: '新加坡'
+    TH:
+      name: '泰国'
+    VN:
+      name: '越南'
+    XA:
+      name: '东盟'
+  city-project:
+    example-city:
+      name: '示例城市'
+      description: '示例城市简介'
+
+interactions:
+  plot-button-bad-owner:
+    - "该地块不属于你"
+    - "快去认领一块地，开始建造吧！"
+  plot-feedback-get-failed:
+    - "无法获取反馈 :("
+    - |
+      获取地块反馈时出错。
+      请联系工作人员索取反馈。
+  plot-help-get-failed:
+    - "无法获取帮助信息 :("
+    - |
+      获取帮助信息时出错。
+      请联系工作人员获取帮助。
+
+# 地块通知可在 config.yml 中逐项关闭。
+plot-notification:
+  on-plot-created: |
+    ## :house: {owner} 已认领地块
+    如有关于地块的问题，请在本讨论串里提问。
+  on-plot-submitted: |
+    ### :file_folder: {owner}，地块已提交！
+    如果还想调整细节，
+    可以在服务器中输入 `/plot undoSubmit {label}` 撤回提交。
+    -# 工作人员会尽快审核你的地块。
+  on-plot-reviewed: |
+    ## :pencil: 地块审核已完成！
+    {owner}，请点击上方的**{label}**按钮查看审核反馈。
+  on-plot-approved: |
+    ## :tada: 你的地块已**通过审核**！
+    {owner}，请点击上方按钮查看审核反馈。
+  on-plot-rejected: |
+    ## :broken_heart: 你的地块*未通过审核*
+    {owner}，请点击上方按钮查看原因。修改后即可重新提交审核。
+  on-undo-review: |
+    ### :recycle: 审核结果已撤销
+    -# 工作人员可能正在重新审核，请等待后续通知。
+  on-undo-submit: |
+    ### :recycle: 已撤回提交
+    -# 建造者决定继续完善这块地上的建筑。
+  on-plot-showcased: |
+    ## :loudspeaker: 你的作品已入选展示！
+    {owner}，你的作品已公开展示，快到 <#{label}> 看看吧！
+  on-plot-abandoned: |
+    ### :broken_heart: *地块已被放弃*
+    -# 由于长期无人建造或手动操作，该地块已标记为放弃。
+    -# {owner}，如果这是误操作，请联系工作人员，或在允许的情况下重新认领。
+  on-plot-inactivity: |
+    ## :warning: {owner}，你的地块将于 <t:{timestamp}:R> 自动释放
+    -# 该地块已长时间无人建造。请进入地块所在的世界，延长认领期限。
+
+# 以下记录会追加到讨论串的第一条消息中。
+history-messages:
+  initial-creation: "{owner} 于 <t:{timestamp}:R> 创建了地块"
+  on-created:       "<t:{timestamp}:D> • 地块已被认领，正在建造中"
+  on-submitted:     "<t:{timestamp}:D> • 地块已提交，等待审核"
+  on-approved:      "<t:{timestamp}:D> • 地块已通过审核"
+  on-rejected:      "<t:{timestamp}:D> • 地块未通过审核"
+  on-abandoned:
+    manually:       "<t:{timestamp}:D> • 建造者主动放弃了地块"
+    inactive:       "<t:{timestamp}:D> • 地块因长期无人建造而自动释放"
+    commands:       "<t:{timestamp}:D> • 外部命令已释放地块"
+    system:         "<t:{timestamp}:D> • 系统已释放地块"
+  on-undo-review:   "<t:{timestamp}:D> • 审核结果已撤销"
+  on-undo-submit:   "<t:{timestamp}:D> • 已撤回提交"
+  on-archived:      "<t:{timestamp}:D> • {owner} 已将地块归档"
+  on-reclaimed:     "{owner} 于 <t:{timestamp}:R> 重新认领了地块"
+  on-system-fetch:  "<t:{timestamp}:D> • 系统已获取地块信息"
+
+status-embeds:
+  on-going:
+    - ":white_circle: 建造中"
+    - "该地块正在建造中。"
+  finished:
+    - ":yellow_circle: 已提交"
+    - "请等待工作人员审核该地块。"
+  rejected:
+    - ":red_circle: 未通过审核"
+    - "该地块未通过审核，请根据工作人员的意见修改后重新提交。"
+  approved:
+    - ":green_circle: 已通过审核"
+    - "该地块已完工并通过工作人员的审核。"
+  archived:
+    - ":blue_circle: 已归档"
+    - "该地块已标记为归档。"
+  abandoned:
+    - ":purple_circle: 已放弃"
+    - "原建造者已放弃该地块，任何人都可以重新认领。"
+
+status-messages:
+  on-going: |
+    ## {owner} 已认领地块
+
+    你可以在本讨论串中跟进建造进度。
+    我们的朋友房东鲍勃（Bob the Landlord）会在这里发布最新消息。
+  finished: |
+    ## {owner} 已认领地块
+
+    该地块已标记为完工。
+    请耐心等待审核。
+  rejected: |
+    ## {owner} 已认领地块
+
+    该地块**未通过审核**。
+    请查看修改建议，按要求完善后重新提交。
+  approved: |
+    ## {owner} 已认领地块
+
+    该地块已**通过审核**！
+    作品很快就会归档到主服务器。
+  archived: |
+    ## 建造者：{owner}
+
+    该地块已**归档**。
+    你仍然可以在主服务器上参观或继续完善作品。
+  abandoned: |
+    ## {owner} 已放弃地块
+
+    该地块已被*放弃*。
+    任何人都可以重新认领并继续建造。
