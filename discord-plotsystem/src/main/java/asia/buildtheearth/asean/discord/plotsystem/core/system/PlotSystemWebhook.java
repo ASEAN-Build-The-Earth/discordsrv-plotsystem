@@ -11,7 +11,7 @@ import github.scarsz.discordsrv.dependencies.jda.api.entities.*;
 import github.scarsz.discordsrv.dependencies.jda.api.interactions.components.ActionRow;
 import github.scarsz.discordsrv.dependencies.jda.api.interactions.components.Button;
 import github.scarsz.discordsrv.dependencies.jda.api.requests.RestAction;
-import github.scarsz.discordsrv.dependencies.jda.api.utils.concurrent.DelayedCompletableFuture;
+import github.scarsz.discordsrv.dependencies.jda.api.utils.data.DataArray;
 import github.scarsz.discordsrv.dependencies.jda.api.utils.data.DataObject;
 import asia.buildtheearth.asean.discord.plotsystem.DiscordPS;
 import asia.buildtheearth.asean.discord.plotsystem.core.system.events.PlotSystemEvents.*;
@@ -41,7 +41,6 @@ import java.util.*;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -221,7 +220,7 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
 
         // Remove previous member
         CompletableFuture<Void> removeMemberAction = optAddMemberAction
-            .map(exist -> this.webhook.removeThreadMember(threadID.get(), removeMemberID).submit())
+            .map(_ -> this.webhook.removeThreadMember(threadID.get(), removeMemberID).submit())
             .orElse(CompletableFuture.completedFuture(null));
 
         CompletableFuture<Void> addMemberAction = optAddMemberAction.orElse(CompletableFuture.completedFuture(null));
@@ -240,7 +239,7 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
             clearNotificationAction.whenComplete(HANDLE_THREAD_EDIT_ERROR)
         );
 
-        return allAction.whenComplete((ok, error) -> {
+        return allAction.whenComplete((_, _) -> {
             // TODO: Same reason as in #updatePlot
             // if(error != null) ON_PLOT_OVERRIDING_EXCEPTION.accept(error);
             if(onSuccess != null) onSuccess.accept(plotData);
@@ -302,14 +301,34 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
                 plotData.getPrimaryStatus(),
                 plotData.getOwnerDiscord().map(ISnowflake::getIdLong).orElse(null)
             );
-            WebhookData interactionData = new WebhookDataBuilder().setComponents(interactions).build();
-
             // Add interactions before adding the plot owner to the thread.
-            DelayedCompletableFuture<Optional<MessageReference>> addInteractionAction = this.webhook
-                    .editThreadMessage(threadID, threadID, interactionData, true)
-                    .submitAfter(100, TimeUnit.MILLISECONDS);
+            // Update thread layout to correct status
+            LayoutUpdater layoutUpdater = component -> {
+                List<ComponentV2> updated = new ArrayList<>();
+                component.getLayout().forEach(layout -> updated.add(layout.build()));
+                if (interactions != null) interactions.forEach(row -> {
+                    // Translate action row to ComponentV2 API
+                    ComponentV2 actionRow = new ComponentV2(1, "components", new ArrayList<>()) {};
+                    DataArray items = actionRow.getArray("components");
+                    row.getComponents().forEach(interaction -> items.add(interaction.toData()));
+                    updated.add(actionRow);
+                });
+
+                return Optional.of(new WebhookDataBuilder()
+                    .suppressMentions()
+                    .suppressNotifications()
+                    .forceComponentV2()
+                    .setComponentsV2(updated)
+                    .build());
+            };
+
+            CompletableFuture<Optional<MessageReference>> addInteractionAction = this.webhook.queueNewUpdateAction(
+                    this.webhook.getInitialLayout(threadID, true).map(optLayout -> optLayout.flatMap(layoutUpdater)),
+                    data -> this.webhook.editInitialThreadMessage(threadID, data, true),
+                    "ForumWebhook#getInitialLayout returns empty during #registerNewPlot.addInteractionAction"
+            );
             CompletableFuture<Void> addMemberAction = addInteractionAction
-                .handle((message, error) -> (Void) null)
+                .handle((_, _) -> (Void) null)
                 .thenCompose(ignored -> plotData.getOwnerDiscord().map(ISnowflake::getId)
                     .map(newOwner -> this.webhook.addThreadMember(threadID, newOwner).submit())
                     .orElseGet(() -> CompletableFuture.completedFuture(null)));
@@ -317,7 +336,7 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
             CompletableFuture.allOf(
                 addInteractionAction.whenComplete(HANDLE_BUTTON_ATTACH_ERROR),
                 addMemberAction.whenComplete(HANDLE_EDIT_MEMBER_ERROR)
-            ).thenAccept(success -> {
+            ).thenAccept(_ -> {
                 // Notify the thread that plot is created
                 this.onNotification(NotificationType.ON_CREATED, plotID, PlotMessage::getPlotMessage,
                     (notification, notifyMessage) -> {
@@ -406,7 +425,7 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
             updateStarterPostButtonsAction.whenComplete(HANDLE_MESSAGE_EDIT_ERROR)
         );
 
-        return allAction.handle((success, error) -> {
+        return allAction.handle((_, _) -> {
             // TODO: This is the handler if SOME action throw an error,
             //       it already got handled by each respective .whenComplete
             //       but it might be useful to send an overall error notif
@@ -705,7 +724,7 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
                 data -> this.webhook.editThreadMessage(action.threadID(), action.threadID(), data, true)
             );
 
-        CompletableFuture.allOf(setFeedbackAction, setStarterPostAction).whenComplete((success, failed) -> {
+        CompletableFuture.allOf(setFeedbackAction, setStarterPostAction).whenComplete((_, failed) -> {
             if(failed != null) ON_PLOT_FEEDBACK_EXCEPTION.accept(failed);
 
             try { // Update feedback data entry
@@ -1246,7 +1265,7 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
         });
 
         if(!createdFromHelp[0]) {
-            buttons.add(0, onButtonSet.apply(fallbackMessageID, fallbackUserID));
+            buttons.addFirst(onButtonSet.apply(fallbackMessageID, fallbackUserID));
         }
 
         return Optional.of(buttons)
@@ -1346,7 +1365,7 @@ public final class PlotSystemWebhook extends AbstractPlotSystemWebhook {
                     .toList();
 
             actions = (actions == null)
-                    ? RestAction.allOf(chunk).map(ok -> null)
+                    ? RestAction.allOf(chunk).map(_ -> null)
                     : actions.and(RestAction.allOf(chunk));
         }
 
