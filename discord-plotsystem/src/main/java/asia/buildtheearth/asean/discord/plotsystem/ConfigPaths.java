@@ -39,6 +39,7 @@ public abstract class ConfigPaths {
     public static final String PLOT_RECLAIM_CLEAR_NOTIFICATION = PLOT_RECLAIM_SAME + "clear-notification";
     public static final String PLOT_KEEP_ABANDONED_USER = PLOT_STARTER_POST + "keep-abandoned-user";
     public static final String PLOT_KEEP_PLOT_HISTORIES = PLOT_STARTER_POST + "keep-plot-histories";
+    public static final String PLOT_KEEP_STATUS_EMBED = PLOT_STARTER_POST + "status-embed";
 
     // Inactivity reminders
     public static final String INACTIVITY_NOTIFICATION_ENABLED = "inactivity-notification-enabled";

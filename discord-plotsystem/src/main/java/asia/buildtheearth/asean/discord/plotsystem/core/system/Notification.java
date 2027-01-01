@@ -15,6 +15,7 @@ import asia.buildtheearth.asean.discord.plotsystem.core.system.io.lang.Notificat
 
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Function;
 
@@ -51,15 +52,7 @@ public abstract class Notification extends NotificationProvider {
                 sendEmbed(getMetadata().plugin(), embed.build());
             }
             case PlotNotification plot -> {
-                Config config = parseConfig(plot.getConfig(), Config.DISABLED);
-                if(config == Config.DISABLED) break;
-
-                Function<String, String> applier = argsApplier(plot.getLangArgs(), args);
-                MessageEmbed embed = DiscordPS.getSystemLang()
-                        .getEmbedBuilder(plot, applier, applier)
-                        .setColor(plot.getAccentColor())
-                        .build();
-                sendEmbed(config, embed);
+                sendPlotNotification(plot, null, args);
             }
             case ErrorNotification error -> {
                 if(getMetadata().errors() == Config.DISABLED) break;
@@ -81,6 +74,33 @@ public abstract class Notification extends NotificationProvider {
     }
 
     /**
+     * Send a plot notification with additional message content, such as a user mention.
+     *
+     * @param message The plot notification to send.
+     * @param content Additional message content, which can trigger a real Discord notification.
+     * @param args Supported placeholder argument(s) for the notification.
+     */
+    public static void notifyWithContent(@NotNull PlotNotification message,
+                                         @Nullable String content,
+                                         @NotNull String... args) {
+        sendPlotNotification(message, content, args);
+    }
+
+    private static void sendPlotNotification(@NotNull PlotNotification message,
+                                             @Nullable String content,
+                                             @NotNull String... args) {
+        Config config = parseConfig(message.getConfig(), Config.DISABLED);
+        if(config == Config.DISABLED) return;
+
+        Function<String, String> applier = argsApplier(message.getLangArgs(), args);
+        MessageEmbed embed = DiscordPS.getSystemLang()
+            .getEmbedBuilder(message, applier, applier)
+            .setColor(message.getAccentColor())
+            .build();
+        sendEmbed(config, embed, content);
+    }
+
+    /**
      * Send message embed(s) to the notification channel.
      *
      * @param config The notification config
@@ -93,6 +113,31 @@ public abstract class Notification extends NotificationProvider {
         ));
         else if(config == Config.ENABLED)
             getOpt().ifPresent((channel -> channel.sendMessageEmbeds(embed).queue()));
+    }
+
+    private static void sendEmbed(Config config, @NotNull MessageEmbed embed, @Nullable String additionalContent) {
+        if(config == Config.DISABLED) return;
+
+        String content = prepareContent(
+            config,
+            getMetadata().content().orElse(null),
+            additionalContent
+        );
+        if(content == null || content.isBlank()) {
+            sendEmbed(config, embed);
+            return;
+        }
+
+        getOpt().ifPresent(channel -> channel.sendMessage(content).setEmbeds(embed).queue());
+    }
+
+    static @Nullable String prepareContent(Config config,
+                                           @Nullable String configuredContent,
+                                           @Nullable String additionalContent) {
+        String content = config == Config.WITH_CONTENT ? configuredContent : null;
+        if(additionalContent == null || additionalContent.isBlank()) return content;
+        if(content == null || content.isBlank()) return additionalContent;
+        return additionalContent + "\n" + content;
     }
 
     /**

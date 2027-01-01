@@ -126,7 +126,7 @@ public class Notification {
 
     public enum PlotMessage implements PlotNotification {
         PLOT_CREATED(OWNER, GREEN, "plot-status.plot-created"),
-        PLOT_SUBMITTED(TIMESTAMP, YELLOW, "plot-status.plot-submitted"),
+        PLOT_SUBMITTED(YELLOW, "plot-status.plot-submitted", TIMESTAMP, OWNER),
         PLOT_APPROVED(GREEN, "plot-status.plot-approved"),
         PLOT_REJECTED(OWNER, RED, "plot-status.plot-rejected"),
         PLOT_ARCHIVE(BLUE, "plot-status.plot-archived"),
@@ -157,6 +157,15 @@ public class Notification {
             this.parent = parent;
             this.path = path;
             this.langArgs = new String[] { THREAD_ID, PLOT_ID };
+        }
+
+        PlotMessage(@NotNull Color accentColor,
+                    @NotNull String parent,
+                    @NotNull String firstFormat,
+                    @NotNull String secondFormat) {
+            this.accentColor = accentColor;
+            this.parent = parent;
+            this.langArgs = new String[] { THREAD_ID, PLOT_ID, firstFormat, secondFormat };
         }
 
         /**

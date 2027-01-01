@@ -88,6 +88,8 @@ plot-forum-settings:
     keep-abandoned-user: false
     # Keep history messages (lang/message.yml history-messages) in starter post
     keep-plot-histories: true
+    # Send a separate status embed after the starter post (buttons remain on the starter post)
+    status-embed: false
 
 # ========================
 # System Notification Settings

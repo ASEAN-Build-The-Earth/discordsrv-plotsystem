@@ -10,7 +10,6 @@ import asia.buildtheearth.asean.discord.plotsystem.core.providers.PluginProvider
 import asia.buildtheearth.asean.discord.plotsystem.core.system.io.MetadataInstance;
 import asia.buildtheearth.asean.discord.plotsystem.core.system.io.lang.LangPaths;
 import github.scarsz.discordsrv.dependencies.commons.lang3.StringUtils;
-import github.scarsz.discordsrv.dependencies.jda.api.entities.Member;
 import github.scarsz.discordsrv.dependencies.jda.api.entities.Message;
 import github.scarsz.discordsrv.dependencies.jda.api.entities.MessageReference;
 import github.scarsz.discordsrv.dependencies.jda.api.interactions.components.ActionRow;
@@ -138,8 +137,7 @@ sealed abstract class AbstractPlotSystemWebhook extends PluginProvider permits P
                                                                   boolean force);
 
     /**
-     * Create and register a plot status by a given plot data.
-     * Will create an initial status message with help button and documentation link.
+     * Register a plot by its starter-post message ID and attach its status interactions.
      *
      * @param plotData The plot information
      * @param plotID The plot ID
@@ -271,22 +269,22 @@ sealed abstract class AbstractPlotSystemWebhook extends PluginProvider permits P
      * Create interactive layout by status as follows:
      * <ul>
      *     <li>{@code on_going} {@code finished} Help and Docs button</li>
-     *     <li>{@code approved} Approval feedback button</li>
+     *     <li>{@code approved} Feedback, Help, and Documentation buttons</li>
      *     <li>{@code rejected} Rejected reason button</li>
      * </ul>
-     * <p>Note: help stays linked-account-only. Feedback/reason buttons are always attached;
+     * <p>Note: help interactions are link-aware. Feedback/reason buttons are always attached;
      * unlinked owners get user id {@code 0} and see a link prompt when clicked.</p>
      *
      * @param plotID The plot ID of this interaction
      * @param messageID The message ID to attach this interaction
      * @param status The plot status to determined interaction layout
-     * @param owner The plot owner that can interaction with the layout
+     * @param ownerDiscordID The owner's linked Discord ID, if available
      * @return The component layout as a singleton list of action row, null if the given status has no interactions
      */
     protected @Nullable List<ActionRow> createInitialInteraction(int plotID,
                                                                  long messageID,
                                                                  @NotNull ThreadStatus status,
-                                                                 @NotNull MemberOwnable owner) {
+                                                                 @Nullable Long ownerDiscordID) {
         ActionRow documentationRow = ActionRow.of(this.getMetadata().documentationButton());
 
         Function<Long, ActionRow> interactionRow = userID -> ActionRow.of(
@@ -294,9 +292,13 @@ sealed abstract class AbstractPlotSystemWebhook extends PluginProvider permits P
                 this.getMetadata().documentationButton()
         );
 
-        Function<Long, ActionRow> approvedRow = userID -> ActionRow.of(Button.success(
-                AvailableButton.FEEDBACK_BUTTON.resolve(messageID, userID, plotID),
-                this.getMetadata().approvedFeedbackLabel())
+        Function<Long, ActionRow> approvedRow = userID -> ActionRow.of(
+                Button.success(
+                    AvailableButton.FEEDBACK_BUTTON.resolve(messageID, userID, plotID),
+                    this.getMetadata().approvedFeedbackLabel()
+                ),
+                this.newHelpButton(messageID, userID, plotID),
+                this.getMetadata().documentationButton()
         );
 
         Function<Long, ActionRow> rejectedRow = userID -> ActionRow.of(Button.danger(
@@ -304,13 +306,14 @@ sealed abstract class AbstractPlotSystemWebhook extends PluginProvider permits P
                 this.getMetadata().rejectedFeedbackLabel())
         );
 
-        // Feedback buttons stay available even when the owner is not Discord-linked (user id 0).
-        // Help stays interactive-only when linked, otherwise documentation only.
-        long feedbackUserID = owner.getOwnerDiscord().map(Member::getIdLong).orElse(0L);
+        // Feedback buttons stay available when the owner is not Discord-linked (user id 0).
+        // Approved plots also keep the link-aware Help button beside Feedback and Documentation.
+        long feedbackUserID = ownerDiscordID == null ? 0L : ownerDiscordID;
 
         return switch (status) {
-            case on_going, finished -> owner.getOwnerDiscord()
-                .map(member -> List.of(interactionRow.apply(member.getIdLong())))
+            case on_going, finished -> Optional.ofNullable(ownerDiscordID)
+                .map(interactionRow)
+                .map(List::of)
                 .orElseGet(() -> List.of(documentationRow));
             case approved -> List.of(approvedRow.apply(feedbackUserID));
             case rejected -> List.of(rejectedRow.apply(feedbackUserID));
